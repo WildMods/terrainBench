@@ -41,7 +41,7 @@ public struct TerrainRenderer {
         private int inactivePBO => activePBO == 0 ? 1 : 0;
 
         // Controls access to all PBO mapping state
-        private Mutex pboMapLock = new();
+        private object pboMapLock = new();
         private bool mapped = false;
         
         // Mapped HGHT buffer
@@ -60,17 +60,17 @@ public struct TerrainRenderer {
         /// threads don't try to use a newly unmapped buffer or miss a newly mapped buffer.
         /// </summary>
         private void SwapPBOs() {
-            pboMapLock.WaitOne();
             var z = Profiler.BeginZone("SwapPBOs");
             z.EmitText($"Active = {activePBO}");
-            
-            hghtBuf = GL.MapNamedBuffer(pboHght[inactivePBO], BufferAccess.WriteOnly);
-            mateBuf = GL.MapNamedBuffer(pboMate[inactivePBO], BufferAccess.WriteOnly);
-            GL.UnmapNamedBuffer(pboHght[activePBO]);
-            GL.UnmapNamedBuffer(pboMate[activePBO]);
-            activePBO = inactivePBO;
+
+            lock (pboMapLock) {
+                hghtBuf = GL.MapNamedBuffer(pboHght[inactivePBO], BufferAccess.WriteOnly);
+                mateBuf = GL.MapNamedBuffer(pboMate[inactivePBO], BufferAccess.WriteOnly);
+                GL.UnmapNamedBuffer(pboHght[activePBO]);
+                GL.UnmapNamedBuffer(pboMate[activePBO]);
+                activePBO = inactivePBO;
+            }
             z.Dispose();
-            pboMapLock.ReleaseMutex();
         }
         
         /// <summary>
@@ -127,31 +127,38 @@ public struct TerrainRenderer {
             var z = Profiler.BeginZone("ScheduleTileUpdate");
 
             // Ensure the buffer is actually mapped and available
-            pboMapLock.WaitOne();
             nint buf;
             int pixelSize;
             List<int> updateList;
             if (type == LodComponent.hght) {
-                buf = hghtBuf;
                 pixelSize = 2;
                 updateList = hghtUpdates;
             } else if (type == LodComponent.mate) {
-                buf = mateBuf;
                 pixelSize = 4;
                 updateList = mateUpdates;
             } else {
                 Console.WriteLine("Unsupported terrain tile type");
-                return false; // Unsupported tile type
-            }
-            if (buf == 0) {
-                Console.WriteLine("PBO is not mapped, PBO map state reads {0}, hghtBuf = {1}, mateBuf = {2}.", mapped, hghtBuf, mateBuf);
-                return false; // Buffer isn't mapped right now
+                return false;
             }
 
-            updateList.Add(pos);
-            CopyTileToPBOByRow(pos, data, buf, pixelSize);
+            lock (pboMapLock) {
+                if (type == LodComponent.hght) {
+                    buf = hghtBuf;
+                } else if (type == LodComponent.mate) {
+                    buf = mateBuf;
+                } else {
+                    Debug.Assert(false);
+                    return false;
+                }
+
+                Debug.Assert(buf != 0);
+
+                updateList.Add(pos);
+                CopyTileToPBOByRow(pos, data, buf, pixelSize);
+            }
+
             z.Dispose();
-            pboMapLock.ReleaseMutex();
+
             return true;
         }
 
@@ -168,52 +175,55 @@ public struct TerrainRenderer {
         /// Have OpenGL stream all newly updated tiles to the GPU asynchronously
         /// </summary>
         public void ProcessTileUpdates() {
-            pboMapLock.WaitOne(); // Make sure no one is using the mapped region
             var z = Profiler.BeginZone("ProcessTileUpdates");
-            bool hghtDirty = hghtUpdates.Count > 0;
-            bool mateDirty = mateUpdates.Count > 0;
-            if (!hghtDirty && !mateDirty) {
+            lock (pboMapLock) {
+                bool hghtDirty = hghtUpdates.Count > 0;
+                bool mateDirty = mateUpdates.Count > 0;
+                if (!hghtDirty && !mateDirty) {
+                    z.Dispose();
+                    return; // Nothing to do.
+                }
+
+                // Make the PBO that was being edited inactive so we can upload from it
+                SwapPBOs();
+
+                // TODO: Write a helper method to eliminate this code duplication
+                if (hghtDirty) {
+                    // Console.WriteLine("Processing {0} HGHT updates", hghtUpdates.Count);
+                    GL.BindTexture(TextureTarget.Texture2DArray, hghtTex);
+                    GL.BindBuffer(BufferTarget.PixelUnpackBuffer, pboHght[inactivePBO]);
+                    foreach (var arrayIdx in hghtUpdates) {
+                        int linearIdx = arrayIdx * BYTES_PER_HGHT;
+
+                        var z2 = Profiler.BeginZone("UploadHGHT");
+                        GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, arrayIdx, HGHT_DIM, HGHT_DIM, 1,
+                            PixelFormat.Red, PixelType.UnsignedShort, linearIdx);
+                        z2.Dispose();
+                    }
+
+                    hghtUpdates.Clear();
+                }
+
+                if (mateDirty) {
+                    // Console.WriteLine("Processing {0} MATE updates", mateUpdates.Count);
+                    GL.BindTexture(TextureTarget.Texture2DArray, mateTex);
+                    GL.BindBuffer(BufferTarget.PixelUnpackBuffer, pboMate[inactivePBO]);
+                    foreach (var arrayIdx in mateUpdates) {
+                        int linearIdx = arrayIdx * BYTES_PER_MATE;
+
+                        var z2 = Profiler.BeginZone("UploadMATE");
+                        GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, arrayIdx, HGHT_DIM, HGHT_DIM, 1,
+                            PixelFormat.Rgba, PixelType.UnsignedByte, linearIdx);
+                        z2.Dispose();
+                    }
+
+                    mateUpdates.Clear();
+                }
+
+                GL.BindBuffer(BufferTarget.PixelUnpackBuffer, 0);
+                GL.BindTexture(TextureTarget.Texture2DArray, 0);
                 z.Dispose();
-                pboMapLock.ReleaseMutex();
-                return; // Nothing to do.
             }
-            
-            // Make the PBO that was being edited inactive so we can upload from it
-            SwapPBOs();
-
-            // TODO: Write a helper method to eliminate this code duplication
-            if (hghtDirty) {
-                // Console.WriteLine("Processing {0} HGHT updates", hghtUpdates.Count);
-                GL.BindTexture(TextureTarget.Texture2DArray, hghtTex);
-                GL.BindBuffer(BufferTarget.PixelUnpackBuffer, pboHght[inactivePBO]);
-                foreach (var arrayIdx in hghtUpdates) {
-                    int linearIdx = arrayIdx * BYTES_PER_HGHT;
-                    
-                    var z2 = Profiler.BeginZone("UploadHGHT");
-                    GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, arrayIdx, HGHT_DIM, HGHT_DIM, 1, PixelFormat.Red, PixelType.UnsignedShort, linearIdx);
-                    z2.Dispose();
-                }
-                hghtUpdates.Clear();
-            }
-            
-            if (mateDirty) {
-                // Console.WriteLine("Processing {0} MATE updates", mateUpdates.Count);
-                GL.BindTexture(TextureTarget.Texture2DArray, mateTex);
-                GL.BindBuffer(BufferTarget.PixelUnpackBuffer, pboMate[inactivePBO]);
-                foreach (var arrayIdx in mateUpdates) {
-                    int linearIdx = arrayIdx * BYTES_PER_MATE;
-                    
-                    var z2 = Profiler.BeginZone("UploadMATE");
-                    GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, arrayIdx, HGHT_DIM, HGHT_DIM, 1, PixelFormat.Rgba, PixelType.UnsignedByte, linearIdx);
-                    z2.Dispose();
-                }
-                mateUpdates.Clear();
-            }
-
-            GL.BindBuffer(BufferTarget.PixelUnpackBuffer, 0);
-            GL.BindTexture(TextureTarget.Texture2DArray, 0);
-            z.Dispose();
-            pboMapLock.ReleaseMutex();
         }
 
         public void RemovePresentIDs(HashSet<int> set) {
