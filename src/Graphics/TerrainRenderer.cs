@@ -225,8 +225,8 @@ public struct TerrainRenderer {
         /// </summary>
         public CompactTileSheet(Cache cache, ConcurrentQueue<Int32> iter) {
             var zone = Profiler.BeginZone("R_CreateCompactTileSheet");
-            hghtTex = CreateTileTexture(SizedInternalFormat.R16, MAX_SIZE);
-            mateTex = CreateTileTexture(SizedInternalFormat.Rgba8, MAX_SIZE);
+            hghtTex = CreateTileTexture(SizedInternalFormat.R16, MAX_SIZE, (int)TextureMagFilter.Linear);
+            mateTex = CreateTileTexture(SizedInternalFormat.Rgba8, MAX_SIZE, (int)TextureMagFilter.Nearest);
 
             // Reserve space for all our indices
             CollectionsMarshal.SetCount(indices, MAX_SIZE);
@@ -640,7 +640,12 @@ public struct TerrainRenderer {
         zone.Dispose();
         return tex;
     }
-    static private int CreateTileTexture(SizedInternalFormat inFormat, int squareSize) {
+    
+    /// <summary>
+    /// Create a cube-shaped 2D texture array. i.e. it will have [squareSize]
+    /// layers, which are each [squareSize]x[squareSize] pixels.
+    /// </summary>
+    static private int CreateTileTexture(SizedInternalFormat inFormat, int squareSize, int filter) {
         var zone = Profiler.BeginZone("R_CreateTileTexture");
         GL.CreateTextures(TextureTarget.Texture2DArray, 1, out int tex);
         if (tex == 0) {
@@ -652,8 +657,8 @@ public struct TerrainRenderer {
         GL.TextureStorage3D(tex, 1, inFormat, squareSize, squareSize, squareSize);
         GL.TextureParameter(tex, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
         GL.TextureParameter(tex, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-        GL.TextureParameter(tex, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-        GL.TextureParameter(tex, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+        GL.TextureParameter(tex, TextureParameterName.TextureMagFilter, filter);
+        GL.TextureParameter(tex, TextureParameterName.TextureMinFilter, filter);
         
         zone.Dispose();
         return tex;
