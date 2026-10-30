@@ -1,13 +1,13 @@
 #version 420 core
 #extension GL_ARB_shading_language_420pack: require
 in VertexData {
-    vec2 uv;
+    vec3 uv;
     vec2 posInTile;
     vec3 normal;
 }inData;
 
 out vec4 finalColor;
-layout (binding = 1) uniform sampler2D matTex;
+layout (binding = 1) uniform sampler2DArray matTex;
 layout (binding = 2) uniform sampler2DArray colorTextures;
 
 void main() {

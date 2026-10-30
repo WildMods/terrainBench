@@ -3,13 +3,13 @@ layout (triangles) in;
 layout (triangle_strip, max_vertices = 3) out;
 
 in VertexData {
-    vec2 uv;
+    vec3 uv;
     vec2 posInTile;
     int shouldCull;
 }inData[];
 
 out VertexData {
-    vec2 uv;
+    vec3 uv;
     vec2 posInTile;
     vec3 normal;
 }outData;

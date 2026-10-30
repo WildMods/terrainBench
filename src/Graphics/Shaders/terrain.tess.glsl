@@ -1,11 +1,10 @@
 #version 420 core
 #extension GL_ARB_shading_language_420pack: require
 layout (quads, equal_spacing, ccw) in;
-layout (binding = 0) uniform sampler2D heightTex;
+layout (binding = 0) uniform sampler2DArray heightTex;
 uniform mat4 matModel;
 uniform mat4 matView;
 uniform mat4 matProjection;
-uniform int tilesPerTex;
 
 layout (binding = 3) uniform sampler2D coverageTex;
 uniform int mask;
@@ -13,13 +12,13 @@ uniform int eyeIdx;
 uniform int minDist;
 uniform int maxDist;
 
-in ivec2 uvOffset[];
+in ivec3 uvOffset[];
 in int tileIndex[];
 
 #define WORLD_HEIGHT 800.0
 
 out VertexData {
-    vec2 uv;
+    vec3 uv;
     vec2 posInTile;
     int shouldCull;
 }outData;
@@ -73,12 +72,12 @@ int cull_by_coverage(int idx, vec2 posInTile) {
     return 0;
 }
 
-ivec2 quadInterpolate2i(ivec2 v00, ivec2 v01, ivec2 v10, ivec2 v11, vec2 interp) {
+ivec3 quadInterpolate3i(ivec3 v00, ivec3 v01, ivec3 v10, ivec3 v11, vec2 interp) {
     // Interpolate horizontally
-    vec2 t0 = mix(vec2(v00), vec2(v01), interp.x);
-    vec2 t1 = mix(vec2(v10), vec2(v11), interp.x);
+    vec3 t0 = mix(vec3(v00), vec3(v01), interp.x);
+    vec3 t1 = mix(vec3(v10), vec3(v11), interp.x);
     // Interpolate vertically
-    ivec2 res = ivec2(round(mix(t0, t1, interp.y)));
+    ivec3 res = ivec3(round(mix(t0, t1, interp.y)));
     return res;
 }
 
@@ -97,13 +96,13 @@ void main() {
     int lod = idx >> 16;
     int sizeofThisTile = (1 << (8 - lod));
 
-    ivec2 texelUV = quadInterpolate2i(uvOffset[0], uvOffset[1], uvOffset[2], uvOffset[3], gl_TessCoord.xy);
-    ivec2 texelInTile = texelUV & 0xFF; // Grab only position within the tile
+    ivec3 texelUV = quadInterpolate3i(uvOffset[0], uvOffset[1], uvOffset[2], uvOffset[3], gl_TessCoord.xy);
+    ivec3 texelInTile = texelUV & 0xFF; // Grab only position within the tile
 
     outData.posInTile = vec2((texelInTile).yx) / float(0xFF) * sizeofThisTile;
     outData.shouldCull = cull_by_coverage(idx, outData.posInTile);
 
-    outData.uv = vec2(texelUV) / (256 * tilesPerTex);
+    outData.uv = vec3(texelUV) / vec3(256, 256, 1);
     float height = texelFetch(heightTex, texelUV, 0).x;
 
     // Interpolate position across patch

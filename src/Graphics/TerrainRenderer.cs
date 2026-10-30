@@ -25,8 +25,7 @@ public struct TerrainRenderer {
     /// Builds a large atlas of textures which can be drawn in a single draw call
     /// </summary>
     public class CompactTileSheet {
-        const int MAX_SIZE = 4096;
-        const int MAX_TILES = MAX_SIZE / HGHT_DIM;
+        const int MAX_SIZE = 256;
         // GL textures for the tile atlases
         private int hghtTex = 0;
         private int mateTex = 0;
@@ -75,22 +74,6 @@ public struct TerrainRenderer {
         }
         
         /// <summary>
-        /// Convert a Z-order tile index to a linear index in an array of pixels
-        /// </summary>
-        /// <param name="posInTexture">The Z-order index of the tile in the atlas</param>
-        /// <returns>The linear index (in units of pixels, not bytes)</returns>
-        private static int GetLinearIndex(int posInTexture) {
-            int xTarget, yTarget;
-            {
-                ZOrder.Deinterleave16To8((UInt16)posInTexture, out var x, out var y);
-                xTarget = HGHT_DIM * (UInt16)x;
-                yTarget = HGHT_DIM * (UInt16)y;
-            }
-            int linearIdx = xTarget + (yTarget * MAX_SIZE);
-            return linearIdx;
-        }
-        
-        /// <summary>
         /// Update tile data in an OpenGL-controlled buffer
         /// </summary>
         /// <param name="posInTexture">The Z-order index of the tile in the atlas</param>
@@ -103,23 +86,17 @@ public struct TerrainRenderer {
             }
 
             var z = Profiler.BeginZone("CopyTileToPBO");
-            int linearIdx = GetLinearIndex(posInTexture) * pixelSize;
+            int tileSize = HGHT_DIM * HGHT_DIM * pixelSize;
+            int linearIdx = posInTexture * tileSize;
+            nint dst = buf + linearIdx;
             
-            // Copy 1 row of data at a time
-            int srcRowSize = HGHT_DIM * pixelSize;
-            int dstRowSize = MAX_SIZE * pixelSize;
-            for (int j = 0; j < HGHT_DIM; j++) {
-                int srcIdx = j * srcRowSize; // Current row in tile
-                nint dst = buf + linearIdx + (j * dstRowSize);
-                
-                // glMapBuffer() returns a raw unmanaged pointer, which the C# bindings
-                // give as an nint. We can't use Marshal.Copy() because it only accepts
-                // Int16 and Int32 arrays, not UInt16 or Material. So, we have to cast
-                // everything down to raw pointers and do a blind unsafe copy.
-                unsafe {
-                    fixed (byte* src = data) {
-                        System.Buffer.MemoryCopy(&src[srcIdx], (void*)dst, srcRowSize, srcRowSize);
-                    }
+            // glMapBuffer() returns a raw unmanaged pointer, which the C# bindings
+            // give as an nint. We can't use Marshal.Copy() because it only accepts
+            // Int16 and Int32 arrays, not UInt16 or Material. So, we have to cast
+            // everything down to raw pointers and do a blind unsafe copy.
+            unsafe {
+                fixed (byte* src = data) {
+                    System.Buffer.MemoryCopy(src, (void*)dst, tileSize, tileSize);
                 }
             }
             
@@ -205,22 +182,15 @@ public struct TerrainRenderer {
             SwapPBOs();
 
             // TODO: Write a helper method to eliminate this code duplication
-            GL.PixelStore(PixelStoreParameter.UnpackRowLength, MAX_SIZE);
             if (hghtDirty) {
                 // Console.WriteLine("Processing {0} HGHT updates", hghtUpdates.Count);
-                GL.BindTexture(TextureTarget.Texture2D, hghtTex);
+                GL.BindTexture(TextureTarget.Texture2DArray, hghtTex);
                 GL.BindBuffer(BufferTarget.PixelUnpackBuffer, pboHght[inactivePBO]);
-                foreach (var pos in hghtUpdates) {
-                    int xTarget, yTarget;
-                    {
-                        ZOrder.Deinterleave16To8((UInt16)pos, out var x, out var y);
-                        xTarget = HGHT_DIM * (UInt16)x;
-                        yTarget = HGHT_DIM * (UInt16)y;
-                    }
-                    int linearIdx = GetLinearIndex(pos) * 2;
+                foreach (var arrayIdx in hghtUpdates) {
+                    int linearIdx = arrayIdx * BYTES_PER_HGHT;
                     
                     var z2 = Profiler.BeginZone("UploadHGHT");
-                    GL.TexSubImage2D(TextureTarget.Texture2D, 0, xTarget, yTarget, HGHT_DIM, HGHT_DIM, PixelFormat.Red, PixelType.UnsignedShort, linearIdx);
+                    GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, arrayIdx, HGHT_DIM, HGHT_DIM, 1, PixelFormat.Red, PixelType.UnsignedShort, linearIdx);
                     z2.Dispose();
                 }
                 hghtUpdates.Clear();
@@ -228,27 +198,20 @@ public struct TerrainRenderer {
             
             if (mateDirty) {
                 // Console.WriteLine("Processing {0} MATE updates", mateUpdates.Count);
-                GL.BindTexture(TextureTarget.Texture2D, mateTex);
+                GL.BindTexture(TextureTarget.Texture2DArray, mateTex);
                 GL.BindBuffer(BufferTarget.PixelUnpackBuffer, pboMate[inactivePBO]);
-                foreach (var pos in mateUpdates) {
-                    int xTarget, yTarget;
-                    {
-                        ZOrder.Deinterleave16To8((UInt16)pos, out var x, out var y);
-                        xTarget = HGHT_DIM * (UInt16)x;
-                        yTarget = HGHT_DIM * (UInt16)y;
-                    }
-                    int linearIdx = GetLinearIndex(pos) * 4;
+                foreach (var arrayIdx in mateUpdates) {
+                    int linearIdx = arrayIdx * BYTES_PER_MATE;
                     
                     var z2 = Profiler.BeginZone("UploadMATE");
-                    GL.TexSubImage2D(TextureTarget.Texture2D, 0, xTarget, yTarget, HGHT_DIM, HGHT_DIM, PixelFormat.Rgba, PixelType.UnsignedByte, linearIdx);
+                    GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, arrayIdx, HGHT_DIM, HGHT_DIM, 1, PixelFormat.Rgba, PixelType.UnsignedByte, linearIdx);
                     z2.Dispose();
                 }
                 mateUpdates.Clear();
             }
-            GL.PixelStore(PixelStoreParameter.UnpackRowLength, 0);
 
             GL.BindBuffer(BufferTarget.PixelUnpackBuffer, 0);
-            GL.BindTexture(TextureTarget.Texture2D, 0);
+            GL.BindTexture(TextureTarget.Texture2DArray, 0);
             z.Dispose();
             pboMapLock.ReleaseMutex();
         }
@@ -266,20 +229,20 @@ public struct TerrainRenderer {
             mateTex = CreateTileTexture(SizedInternalFormat.Rgba8, MAX_SIZE);
 
             // Reserve space for all our indices
-            CollectionsMarshal.SetCount(indices, MAX_TILES * MAX_TILES);
+            CollectionsMarshal.SetCount(indices, MAX_SIZE);
             // Mark every slot empty.
             CollectionsMarshal.AsSpan(indices).Fill(-1);
-            drawIndices = new Int32[MAX_TILES * MAX_TILES];
+            drawIndices = new Int32[MAX_SIZE];
 
             // To avoid the GL driver having to synchronously copy all our texture
             // data to GL-controlled memory, we copy tiles directly into a
             // GL-controlled buffer. Then the driver can upload on its own time.
 
             // Setup buffers to copy pixels into
-            pboHght[0] = CreateMappableBuffer(BYTES_PER_HGHT * MAX_TILES * MAX_TILES);
-            pboMate[0] = CreateMappableBuffer(BYTES_PER_MATE * MAX_TILES * MAX_TILES);
-            pboHght[1] = CreateMappableBuffer(BYTES_PER_HGHT * MAX_TILES * MAX_TILES);
-            pboMate[1] = CreateMappableBuffer(BYTES_PER_MATE * MAX_TILES * MAX_TILES);
+            pboHght[0] = CreateMappableBuffer(BYTES_PER_HGHT * MAX_SIZE);
+            pboMate[0] = CreateMappableBuffer(BYTES_PER_MATE * MAX_SIZE);
+            pboHght[1] = CreateMappableBuffer(BYTES_PER_HGHT * MAX_SIZE);
+            pboMate[1] = CreateMappableBuffer(BYTES_PER_MATE * MAX_SIZE);
 
             if (pboHght[0] == 0 || pboHght[1] == 0) {
                 Console.WriteLine("Unable to create HGHT buffer(s)!");
@@ -299,7 +262,6 @@ public struct TerrainRenderer {
                 return;
             }
             
-            int posInTexture = 0;
             int tilesTried = 0, tilesFound = 0;
             // Lambda can't access class members, it needs local variables
             var idxList = indices;
@@ -307,7 +269,7 @@ public struct TerrainRenderer {
 
             // Use all threads to copy tile data to the GL-controlled buffer
             var zCopy = Profiler.BeginZone("R_BuildTileBuffer");
-            Parallel.For(0, MAX_TILES * MAX_TILES, (i, state) => {
+            Parallel.For(0, MAX_SIZE, i => {
                 if (!iter.TryDequeue(out var val)) {
                     return;
                 }
@@ -324,14 +286,11 @@ public struct TerrainRenderer {
                 var mateData = resMATE.Unwrap();
                 Interlocked.Increment(ref tilesFound);
 
-                // We subtract because we need the value before the increment
-                int pos = Interlocked.Increment(ref posInTexture) - 1;
-
                 // Copy the tile data
-                CopyTileToPBOByRow(pos, hghtData.AsSpan().AsBytes(), hghtBuf, 2);
-                CopyTileToPBOByRow(pos, mateData.AsSpan().AsBytes(), mateBuf, 4);
+                CopyTileToPBOByRow(i, hghtData.AsSpan().AsBytes(), hghtBuf, 2);
+                CopyTileToPBOByRow(i, mateData.AsSpan().AsBytes(), mateBuf, 4);
 
-                idxList[pos] = val;
+                idxList[i] = val;
             });
             zCopy.Dispose();
             
@@ -340,15 +299,15 @@ public struct TerrainRenderer {
             
             // Tell the driver to upload our buffers as textures on its own time
             // This returns more or less immediately (compared to a normal texture upload)
-            GL.BindTexture(TextureTarget.Texture2D, hghtTex);
+            GL.BindTexture(TextureTarget.Texture2DArray, hghtTex);
             GL.BindBuffer(BufferTarget.PixelUnpackBuffer, pboHght[inactivePBO]);
-            GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, MAX_SIZE, MAX_SIZE, PixelFormat.Red, PixelType.UnsignedShort, 0);
+            GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, 0, MAX_SIZE, MAX_SIZE, MAX_SIZE, PixelFormat.Red, PixelType.UnsignedShort, 0);
             
-            GL.BindTexture(TextureTarget.Texture2D, mateTex);
+            GL.BindTexture(TextureTarget.Texture2DArray, mateTex);
             GL.BindBuffer(BufferTarget.PixelUnpackBuffer, pboMate[inactivePBO]);
-            GL.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, MAX_SIZE, MAX_SIZE, PixelFormat.Rgba, PixelType.UnsignedByte, 0);
+            GL.TexSubImage3D(TextureTarget.Texture2DArray, 0, 0, 0, 0, MAX_SIZE, MAX_SIZE, MAX_SIZE, PixelFormat.Rgba, PixelType.UnsignedByte, 0);
             
-            GL.BindTexture(TextureTarget.Texture2D, 0);
+            GL.BindTexture(TextureTarget.Texture2DArray, 0);
             GL.BindBuffer(BufferTarget.PixelUnpackBuffer, 0);
 
             GL.InvalidateBufferData(pboHght[inactivePBO]);
@@ -359,13 +318,12 @@ public struct TerrainRenderer {
             zone.Dispose();
         }
 
-        public void Draw(int tilesPerTexLoc, int indicesLocation) {
+        public void Draw(int indicesLocation) {
             var z = Profiler.BeginZone("R_DrawTileSheet");
             ProcessTileUpdates();
             
             GL.BindTextureUnit(0, hghtTex);
             GL.BindTextureUnit(1, mateTex);
-            Uniform.Set(tilesPerTexLoc, MAX_TILES);
 
             // For some stupid reason, the GL bindings only allow uniforms to
             // be uploaded from managed arrays and not lists. Here we copy to a
@@ -433,7 +391,7 @@ public struct TerrainRenderer {
             zone.Dispose();
         }
 
-        public void Draw(Shader s, int tilesPerTexLoc, int indicesLocation) {
+        public void Draw(Shader s, int indicesLocation) {
             if (!enabled) {
                 return;
             }
@@ -443,7 +401,7 @@ public struct TerrainRenderer {
             s.SetUniform("minDist", minDist);
             s.SetUniform("maxDist", maxDist);
             foreach (var lvl in sheets) {
-                lvl.Draw(tilesPerTexLoc, indicesLocation);
+                lvl.Draw(indicesLocation);
             }
         }
 
@@ -624,7 +582,7 @@ public struct TerrainRenderer {
     }
 
     public bool LoadTerrainTiles(Cache cache) {
-        coverageTex = CreateTileTexture(SizedInternalFormat.R8, HGHT_DIM);
+        coverageTex = CreateSquareTexture(SizedInternalFormat.R8, HGHT_DIM);
         GL.TextureSubImage2D(coverageTex, 0, 0, 0, HGHT_DIM, HGHT_DIM, PixelFormat.Red, PixelType.UnsignedByte, lodCoverage.map);
 
         var loadWatch = Stopwatch.StartNew();
@@ -664,7 +622,7 @@ public struct TerrainRenderer {
     }
 
     // Create a square GL texture
-    static private int CreateTileTexture(SizedInternalFormat inFormat, int squareSize) {
+    static private int CreateSquareTexture(SizedInternalFormat inFormat, int squareSize) {
         var zone = Profiler.BeginZone("R_CreateTileTexture");
         GL.CreateTextures(TextureTarget.Texture2D, 1, out int tex);
         if (tex == 0) {
@@ -674,6 +632,24 @@ public struct TerrainRenderer {
         }
 
         GL.TextureStorage2D(tex, 1, inFormat, squareSize, squareSize);
+        GL.TextureParameter(tex, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+        GL.TextureParameter(tex, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+        GL.TextureParameter(tex, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+        GL.TextureParameter(tex, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+        
+        zone.Dispose();
+        return tex;
+    }
+    static private int CreateTileTexture(SizedInternalFormat inFormat, int squareSize) {
+        var zone = Profiler.BeginZone("R_CreateTileTexture");
+        GL.CreateTextures(TextureTarget.Texture2DArray, 1, out int tex);
+        if (tex == 0) {
+            Console.WriteLine("Failed to create texture!");
+            zone.Dispose();
+            return 0;
+        }
+
+        GL.TextureStorage3D(tex, 1, inFormat, squareSize, squareSize, squareSize);
         GL.TextureParameter(tex, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
         GL.TextureParameter(tex, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
         GL.TextureParameter(tex, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
@@ -787,7 +763,6 @@ public struct TerrainRenderer {
         tessShader.SetUniform("matModel", TerrainCoords.WorldPos.FromTileGridXform());
 
         int indicesLocation = tessShader.GetUniformLocation("indices");
-        int tilesPerTexLoc = tessShader.GetUniformLocation("tilesPerTex");
         
         // This is specified in the shader via an extension, but for some reason
         // Nvidia hardware doesn't respect it and assigns locations seemingly at random
@@ -808,7 +783,7 @@ public struct TerrainRenderer {
             GL.PolygonMode(MaterialFace.FrontAndBack, PolygonMode.Line);
         }
         foreach (var r in rings) {
-            r.Draw(tessShader, tilesPerTexLoc, indicesLocation);
+            r.Draw(tessShader, indicesLocation);
         }
         if (wireframe) {
             GL.PolygonMode(MaterialFace.FrontAndBack, PolygonMode.Fill);

@@ -9,9 +9,9 @@ uniform int eyeIdx;
 uniform int minDist;
 uniform int maxDist;
 
-in ivec2 vertUVOffset[];
+in ivec3 vertUVOffset[];
 in int tileIdx[];
-out ivec2 uvOffset[];
+out ivec3 uvOffset[];
 out int tileIndex[];
 
 #define WORLD_HEIGHT 800.0
@@ -77,8 +77,8 @@ bool canCullPatchByDist() {
     ivec2 tilePos = idxToGridPos((idx & 0xFFFF) << (2 * (8 - lod)));
 
     // Bounding box of our patch within the tile
-    ivec2 patchLo = min(min(vertUVOffset[0], vertUVOffset[1]), min(vertUVOffset[2], vertUVOffset[3])) & 0xFF;
-    ivec2 patchHi = max(max(vertUVOffset[0], vertUVOffset[1]), max(vertUVOffset[2], vertUVOffset[3])) & 0xFF;
+    ivec2 patchLo = min(min(vertUVOffset[0].xy, vertUVOffset[1].xy), min(vertUVOffset[2].xy, vertUVOffset[3].xy)) & 0xFF;
+    ivec2 patchHi = max(max(vertUVOffset[0].xy, vertUVOffset[1].xy), max(vertUVOffset[2].xy, vertUVOffset[3].xy)) & 0xFF;
 
     // Bounding box of our patch in the level 8 grid
     ivec2 lo = tilePos + (patchLo * sizeofThisTile) / 255;

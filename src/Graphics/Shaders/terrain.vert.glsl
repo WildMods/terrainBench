@@ -1,9 +1,8 @@
 #version 410 core
 layout (location = 0) in vec2 patchPos; // 2D patch vertices within a tile
 uniform int[512] indices;
-uniform int tilesPerTex;
 
-out ivec2 vertUVOffset; // Location of the vertex in the atlas
+out ivec3 vertUVOffset; // Location of the vertex in the atlas
 out int tileIdx;
 
 const uint MAX_LOD = 8;
@@ -44,7 +43,6 @@ void main() {
     vec3 pos = calcVertForIdx(idx, vec3(patchPos.x, 0, patchPos.y), tileFactor);
 
     gl_Position = vec4(pos, 1);
-    ivec2 gridPos = idxToGridPos(gl_InstanceID);
-    vertUVOffset = gridPos * 256 + texelInTile;
+    vertUVOffset = ivec3(texelInTile, gl_InstanceID);
     tileIdx = idx;
 }
