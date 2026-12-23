@@ -74,6 +74,15 @@ public class ImguiImplSDL3 : IDisposable
         SDL.GetWindowSizeInPixels(Window, out displayW, out displayH);
         io.DisplaySize = new System.Numerics.Vector2((float)w, (float)h);
 
+        var focusWin = SDL.GetKeyboardFocus();
+        if (io.WantTextInput) {
+            if (!SDL.TextInputActive(focusWin)) {
+                SDL.StartTextInput(focusWin);
+            }
+        } else if (SDL.TextInputActive(focusWin)) {
+            SDL.StopTextInput(focusWin);
+        }
+
         if (w > 0 && h > 0)
             io.DisplayFramebufferScale = new System.Numerics.Vector2((float)displayW / w, (float)displayH / h);
 
@@ -267,7 +276,7 @@ public class ImguiImplSDL3 : IDisposable
         }
     }
 
-    private ImGuiKey KeyEventToImGui(SDL.Keycode keycoade, SDL.Scancode scancode)
+    private static ImGuiKey KeyEventToImGui(SDL.Keycode keycoade, SDL.Scancode scancode)
     {
         switch(scancode)
         {
@@ -407,10 +416,14 @@ public class ImguiImplSDL3 : IDisposable
     public static void UpdateKeyModifiers(SDL.Keymod keymods)
     {
         ImGuiIOPtr io = ImGui.GetIO();
-        io.KeyCtrl = keymods.HasFlag(SDL.Keymod.LCtrl) || keymods.HasFlag(SDL.Keymod.RCtrl);
-        io.KeyShift = keymods.HasFlag(SDL.Keymod.LShift) || keymods.HasFlag(SDL.Keymod.RShift);
-        io.KeyAlt = keymods.HasFlag(SDL.Keymod.LAlt) || keymods.HasFlag(SDL.Keymod.RAlt);
-        io.KeySuper = keymods.HasFlag(SDL.Keymod.LGUI) || keymods.HasFlag(SDL.Keymod.RGUI);
+        bool ctrlDown = keymods.HasFlag(SDL.Keymod.LCtrl) || keymods.HasFlag(SDL.Keymod.RCtrl);
+        bool shiftDown = keymods.HasFlag(SDL.Keymod.LShift) || keymods.HasFlag(SDL.Keymod.RShift);
+        bool altDown = keymods.HasFlag(SDL.Keymod.LAlt) || keymods.HasFlag(SDL.Keymod.RAlt);
+        bool superDown = keymods.HasFlag(SDL.Keymod.LGUI) || keymods.HasFlag(SDL.Keymod.RGUI);
+        io.AddKeyEvent(ImGuiKey.ModCtrl, ctrlDown);
+        io.AddKeyEvent(ImGuiKey.ModShift, shiftDown);
+        io.AddKeyEvent(ImGuiKey.ModAlt, altDown);
+        io.AddKeyEvent(ImGuiKey.ModSuper, superDown);
     }
 
     public static ImGuiViewportPtr? GetViewportForWindowId(uint id)
