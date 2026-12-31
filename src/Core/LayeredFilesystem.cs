@@ -30,7 +30,7 @@ public class LayeredFilesystem {
     /// </summary>
     /// <param name="path">The file or directory to index</param>
     public void PreIndexPath(string path) {
-        for (int i = 0; i < layers.Count; i++) {
+        for (int i = layers.Count - 1; i >= 0; i--) {
             var finalpath = BuildPathInLayer(path, i);
             if (File.Exists(finalpath)) {
                 knownPaths[path] = i;
