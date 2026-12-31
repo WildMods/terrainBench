@@ -87,14 +87,14 @@ public class Lod
         return true;
     }
 
-    public void Load(ICollection<UInt16> tiles, Game game, ProgressReport progress)
+    public void Load(ICollection<UInt16> tiles, Game game, ProgressReport progress, string fieldName)
     {
         var tasks = new List<Task>()
         {
-            LoadHeightmapTiles(tiles, game, progress),
-            LoadMaterialTiles(tiles, game, progress),
-            // LoadGrassTiles(tiles, game, progress),
-            // LoadWaterTiles(tiles, game, progress)
+            LoadHeightmapTiles(tiles, game, progress, fieldName),
+            LoadMaterialTiles(tiles, game, progress, fieldName),
+            // LoadGrassTiles(tiles, game, progress, fieldName),
+            // LoadWaterTiles(tiles, game, progress, fieldName)
         };
         Task.WaitAll(tasks);
         loadFinished = true;
@@ -128,9 +128,9 @@ public class Lod
         }
     }
 
-    private async Task LoadHeightmapTiles(IEnumerable<UInt16> tiles, Game game, ProgressReport progress)
+    private async Task LoadHeightmapTiles(IEnumerable<UInt16> tiles, Game game, ProgressReport progress, string fieldName)
     {
-        var iter = game.IterLodComponent(tiles, _level, LodComponent.hght);
+        var iter = game.IterLodComponent(tiles, _level, LodComponent.hght, fieldName);
         var tasks = new List<Task>(TILE_COUNTS[_level]);
         
         foreach (var result in iter)
@@ -143,9 +143,9 @@ public class Lod
         await Task.WhenAll(tasks);
     }
 
-    private async Task LoadMaterialTiles(IEnumerable<UInt16> tiles, Game game, ProgressReport progress)
+    private async Task LoadMaterialTiles(IEnumerable<UInt16> tiles, Game game, ProgressReport progress, string fieldName)
     {
-        var iter = game.IterLodComponent(tiles, _level, LodComponent.mate);
+        var iter = game.IterLodComponent(tiles, _level, LodComponent.mate, fieldName);
         var tasks = new List<Task>(TILE_COUNTS[_level]);
         
         foreach (var result in iter)
@@ -158,9 +158,9 @@ public class Lod
         await Task.WhenAll(tasks);
     }
 
-    private async Task LoadGrassTiles(IEnumerable<UInt16> tiles, Game game, ProgressReport progress)
+    private async Task LoadGrassTiles(IEnumerable<UInt16> tiles, Game game, ProgressReport progress, string fieldName)
     {
-        var iter = game.IterLodComponent(tiles, _level, LodComponent.grass);
+        var iter = game.IterLodComponent(tiles, _level, LodComponent.grass, fieldName);
         var tasks = new List<Task>(TILE_COUNTS[_level]);
         
         foreach (var result in iter)
@@ -173,9 +173,9 @@ public class Lod
         await Task.WhenAll(tasks);
     }
 
-    private async Task LoadWaterTiles(IEnumerable<UInt16> tiles, Game game, ProgressReport progress)
+    private async Task LoadWaterTiles(IEnumerable<UInt16> tiles, Game game, ProgressReport progress, string fieldName)
     {
-        var iter = game.IterLodComponent(tiles, _level, LodComponent.water);
+        var iter = game.IterLodComponent(tiles, _level, LodComponent.water, fieldName);
         var tasks = new List<Task>(TILE_COUNTS[_level]);
 
         foreach (var result in iter) {
@@ -400,7 +400,7 @@ public class Lod
         return sarc;
     }
 
-    public void WriteAllTiles(string basePath, bool dirty, Endianness endian, string fieldName = "MainField")
+    public void WriteAllTiles(string basePath, bool dirty, Endianness endian, string fieldName)
     {
         var hghts = dirty ? _dirtyHghts : _hghts;
         var mates = dirty ? _dirtyMates : _mates;

@@ -64,7 +64,7 @@ public class Cache
         return res;
     }
 
-    public void Load(TerrainScene tscb, Game game, ProgressReport tilesLoadedOut) {
+    public void Load(TerrainScene tscb, Game game, ProgressReport tilesLoadedOut, string fieldName) {
         var timer = Stopwatch.StartNew();
         List<HashSet<UInt16>> lodSets = new();
         for (int i = 0; i < ZOrder.MAX_LOD + 1; ++i) {
@@ -79,7 +79,7 @@ public class Cache
         
         using (Profiler.BeginZone("CacheLoad")) {
             for (int i = 0; i < 9; ++i) {
-                _lods[i].Load(lodSets[i], game, tilesLoadedOut);
+                _lods[i].Load(lodSets[i], game, tilesLoadedOut, fieldName);
             }
         }
         timer.Stop();
@@ -376,7 +376,7 @@ public class Cache
         return Err(new ErrorStack("Not implemented", new NotImplementedException()));
     }
 
-    public void WriteAllTiles(string basePath, bool dirty, CsOead.Endianness endian, string fieldName = "MainField")
+    public void WriteAllTiles(string basePath, bool dirty, CsOead.Endianness endian, string fieldName)
     {
         var timer = Stopwatch.StartNew();
         DownscaleAllLevels(LodComponent.hght);

@@ -26,6 +26,7 @@ M
             ";
     
     public string creditInfo = "Written by Torphedo & Ginger Chody";
+    public string fieldName = "MainField";
     
     public BootState bootProgress = BootState.INIT;
 
@@ -154,7 +155,7 @@ M
         Console.WriteLine("Update: '{0}'", settings.updateDir);
         Console.WriteLine("DLC: '{0}'", settings.dlcDir);
         Console.WriteLine("Mod folder: '{0}'", settings.modDir);
-        game = new Game(settings.gameDir, settings.updateDir, settings.dlcDir, settings.modDir);
+        game = new Game(settings.gameDir, settings.updateDir, settings.dlcDir, settings.modDir, fieldName);
 
         var localRes = Localization.Load();
         if (localRes.IsOk()) {

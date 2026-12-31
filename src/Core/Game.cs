@@ -34,18 +34,18 @@ public class Game
     public string _dlcPath;
     public string modPath;
     
-    public Game(string basePath, string updatePath, string dlcPath, string modPath)
+    public Game(string basePath, string updatePath, string dlcPath, string modPath, string fieldName)
     {
         _basePath = basePath;
         _updatePath = updatePath;
         _dlcPath = dlcPath;
         this.modPath = modPath;
         layerFS = new([modPath, dlcPath, updatePath, basePath]);
-        IndexDefaultPaths();
+        IndexDefaultPaths(fieldName);
     }
 
-    public void IndexDefaultPaths() {
-        string[] paths = { Path.Combine("Terrain", "A", "MainField") };
+    public void IndexDefaultPaths(string fieldName) {
+        string[] paths = { Path.Combine("Terrain", "A", fieldName) };
         using (Profiler.BeginZone("IndexDefaultPaths")) {
             foreach (var p in paths) {
                 layerFS.PreIndexPath(p);
@@ -145,12 +145,12 @@ public class Game
     /// <summary>
     /// Iterate over all SSTERAs of a specific LOD and type
     /// </summary>
-    public IEnumerable<MappedFile> IterLodComponent(IEnumerable<UInt16> tiles, int level, LodComponent component)
+    public IEnumerable<MappedFile> IterLodComponent(IEnumerable<UInt16> tiles, int level, LodComponent component, string fieldName)
     {
         using (Profiler.BeginZone("IterLodComponent")) {
             foreach (var idx in tiles) {
                 var path = ZOrder.BuildFilename(idx, level, component.ToString());
-                path = Path.Combine("Terrain/A/MainField", path + ".sstera");
+                path = Path.Combine("Terrain", "A", fieldName, path + ".sstera");
 
                 var mappedRes = layerFS.MapPath(path);
                 if (mappedRes.IsErr()) {

@@ -29,7 +29,7 @@ public class TerrainbenchWindow {
     {
         editor = new(args);
 
-        var tscbRes = editor.game.ReadFile("Terrain/A/MainField.tscb");
+        var tscbRes = editor.game.ReadFile($"Terrain/A/{editor.fieldName}.tscb");
         if (tscbRes.IsOk()) {
             using (Profiler.BeginZone("ParseTSCB")) {
                 var tscbData = tscbRes.Unwrap().AsBytes();
@@ -48,7 +48,7 @@ public class TerrainbenchWindow {
                 editor.bootProgress = TILES_LOADING;
                 editor.asyncLoadedTiles.Max = 18100;
                 Task.Run(delegate {
-                    ed.cache.Load(ed.tscb, ed.game, ed.asyncLoadedTiles);
+                    ed.cache.Load(ed.tscb, ed.game, ed.asyncLoadedTiles, ed.fieldName);
                     ed.bootProgress = SHOW_UPLOAD_MSG;
                 });
                 break;
@@ -290,7 +290,7 @@ public class TerrainbenchWindow {
         AboutMenu();
         
         if (shouldSave) {
-            editor.cache.WriteAllTiles(editor.game.modPath, true, CsOead.Endianness.Big);
+            editor.cache.WriteAllTiles(editor.game.modPath, true, CsOead.Endianness.Big, editor.fieldName);
         }
 
         if (shouldClose) {
