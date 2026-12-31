@@ -45,7 +45,7 @@ public class Game
     }
 
     public void IndexDefaultPaths() {
-        string[] paths = { "Terrain/A/MainField" };
+        string[] paths = { Path.Combine("Terrain", "A", "MainField") };
         using (Profiler.BeginZone("IndexDefaultPaths")) {
             foreach (var p in paths) {
                 layerFS.PreIndexPath(p);
