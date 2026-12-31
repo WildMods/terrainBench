@@ -12,20 +12,6 @@ public class EditorState {
     public static string defaultWindowTitle = $"{AboutSelf.name} {AboutSelf.version}";
     public const string gpuUploadWindowTitle = "Uploading to GPU...";
 
-    public string controlsInfo = @"
-W, A, S, D
-   => Move camera forward/left/backwards/right
-Space, Shift
-   => Move camera up/down
-Hold Middle mouse button & drag
-   => Rotate camera
-Scroll
-   => Change zoom (orbit mode only)
-M
-   => Change camera mode
-            ";
-    
-    public string creditInfo = "Written by Torphedo & Ginger Chody";
     public string fieldName = "MainField";
     
     public BootState bootProgress = BootState.INIT;
