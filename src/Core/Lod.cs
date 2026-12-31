@@ -406,7 +406,7 @@ public class Lod
         var mates = dirty ? _dirtyMates : _mates;
         var grasses = dirty ? _dirtyGrass : _grass;
         var waters = dirty ? _dirtyWater : _water;
-        var tileFolder = Path.Combine(basePath, "Terrain/A", fieldName);
+        var tileFolder = Path.Combine(basePath, "Terrain", "A", fieldName);
         Directory.CreateDirectory(tileFolder);
 
         ConcurrentDictionary<ushort, bool> foundHghts = new();
@@ -422,6 +422,10 @@ public class Lod
             }
             
             var baseIdx = ZOrder.RoundToSSTERAIdx(idx);
+            if (foundHghts.ContainsKey(idx)) {
+                return; // Already written
+            }
+            
             for (var i = baseIdx; i < baseIdx + 4; i++) {
                 foundHghts[i] = true;
             }

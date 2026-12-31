@@ -18,7 +18,12 @@ public static class SarcExtensions
             data.Close();
             
             var save = Profiler.BeginZone("File.WriteAllBytes");
-            File.WriteAllBytes(path, compressedData);
+            try {
+                File.WriteAllBytes(path, compressedData);
+            } catch (IOException e) {
+                // This can happen when threads race to write to the same file. In that case, just abandon. Another
+                // thread is already writing the data.
+            }
             save.Dispose();
             
             // Make sure these are cleaned up ASAP to reduce peak usage
